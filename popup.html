@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Read Later</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <h2>Current website:</h2>
+        <div>
+            <p id="currentTitle"></p>
+            <div class="current">
+                <span id="currentUrl" class="oneLine"></span>
+                <button id="add">Add</button>
+            </div>
+            <p id="warning" class="hidden">This bookmark already exist!</p>
+        </div>
+        
+        <h2>Your bookmarks:</h2>
+        <ul id="list">
+
+        </ul>
+
+        <button class="deleteBtn" id="deleteAll">Delete all</button>
+    </div>
+
+    <script src="popup.js"></script>
+</body>
+</html>
