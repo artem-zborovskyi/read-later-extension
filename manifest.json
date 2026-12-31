@@ -1,8 +1,8 @@
 {
     "manifest_version": 3,
 
-    "name": "Read Later",
-    "version": "1.0.0",
+    "name": "Read Later (v2)",
+    "version": "2.0.0",
     "description": "Save pages that you want to visit later.",
 
     "icons": { 
@@ -22,8 +22,11 @@
         "default_popup": "popup.html",
         "default_title": "Read Later"
     },
+
     "host_permissions": [ "https://*/*", "http://*/*" ],
+
     "permissions": [ "storage", "tabs" ],
+
     "background": {
         "service_worker": "background.js"
     }

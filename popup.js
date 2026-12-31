@@ -1,96 +1,136 @@
-let list = document.getElementById('list');
-let currentSpan = document.getElementById('currentUrl');
-let currentTitleP = document.getElementById('currentTitle')
-let addBtn = document.getElementById('add');
-let deleteAllBtn = document.getElementById('deleteAll')
-let warning = document.getElementById('warning')
+const PREFIX = 'bm_';
+
+const list = document.getElementById('list');
+const currentSpan = document.getElementById('currentUrl');
+const currentTitleP = document.getElementById('currentTitle');
+const addBtn = document.getElementById('add');
+const deleteAllBtn = document.getElementById('deleteAll');
+const exportBtn = document.getElementById('export');
+const settingsBtn = document.getElementById('settings');
+const warning = document.getElementById('warning');
 
 let bookmarksStorage = [];
 let currentUrl;
 let currentTitle;
 
-chrome.storage.sync.get(["bookmarks"]).then((res) => {
-    if(Array.isArray(res.bookmarks)) {
-        bookmarksStorage = res.bookmarks;
-        renderBookmarks();
-    }
-})
+async function loadBookmarks() {
+    const all = await chrome.storage.sync.get(null);
 
-chrome.tabs.query({active: true, lastFocusedWindow: true}, (tabs) => {
-    currentUrl = tabs[0].url;
-    currentTitle = tabs[0].title;
-    currentSpan.innerHTML = currentUrl;
-    currentTitleP.innerHTML = currentTitle;
-});
+    if (Array.isArray(all.bookmarks)) {
+        const migrated = {};
+        for (const bookmark of all.bookmarks) {
+            migrated[PREFIX + bookmark.id] = bookmark;
+        }
+        await chrome.storage.sync.set(migrated);
+        await chrome.storage.sync.remove('bookmarks');
+        Object.assign(all, migrated);
+    }
+
+    bookmarksStorage = Object.keys(all)
+        .filter(key => key.startsWith(PREFIX))
+        .map(key => all[key])
+        .sort((a, b) => a.id.localeCompare(b.id));
+
+    renderBookmarks();
+}
 
 async function addBookmark() {
-    let existAlready = bookmarksStorage.filter(bookmark => {
-        return bookmark.url === currentUrl;
-    })
-    if(existAlready.length > 0) {
+    if (!currentUrl) {
+        return;
+    }
+
+    if (bookmarksStorage.some(bookmark => bookmark.url === currentUrl)) {
         warning.classList.remove('hidden');
         return;
     }
 
-    const BOOKMARK = {
+    const bookmark = {
         id: generateId(),
         url: currentUrl,
         title: currentTitle
-    }
-    bookmarksStorage = [...bookmarksStorage, BOOKMARK];
-    await chrome.storage.sync.set({
-        bookmarks: bookmarksStorage
-    });
+    };
 
-    renderBookmarks();
+    try {
+        await chrome.storage.sync.set({ [PREFIX + bookmark.id]: bookmark });
+        warning.classList.add('hidden');
+    } catch (error) {
+        console.error('Could not save bookmark:', error);
+    }
+}
+
+async function deleteBookmark(id) {
+    await chrome.storage.sync.remove(PREFIX + id);
 }
 
 async function deleteAllBookmarks() {
-    bookmarksStorage = []
-    await chrome.storage.sync.clear();
-
-    list.innerHTML = '';
+    const keys = bookmarksStorage.map(bookmark => PREFIX + bookmark.id);
+    await chrome.storage.sync.remove(keys);
     warning.classList.add('hidden');
 }
 
-function renderBookmark(id, url, title) {
-    let img = `<img src="https://s2.googleusercontent.com/s2/favicons?domain=${url}" alt="icon" width="20" height="20">`;
+function exportBookmarks() {
+    const json = JSON.stringify(bookmarksStorage, null, 2);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
 
-    let btn = document.createElement('button');
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `bookmarks-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function renderBookmark({ id, url, title }) {
+    const img = document.createElement('img');
+    img.src = `https://s2.googleusercontent.com/s2/favicons?domain=${encodeURIComponent(url)}`;
+    img.alt = 'icon';
+    img.width = 20;
+    img.height = 20;
+
+    const a = document.createElement('a');
+    a.className = 'link threeLines';
+    a.href = url;
+    a.target = '_blank';
+    a.append(img, title);
+
+    const btn = document.createElement('button');
     btn.classList.add('deleteBtn');
-    btn.innerText = 'Delete';
-
-    let a = `<a class="link threeLines" href="${url}" target="_blank">${img}${title}</a>`;
-
-    let li = document.createElement('li');
-    li.classList.add('bookmark');
-    li.innerHTML += a;
-    li.append(btn);
-
+    btn.textContent = 'Delete';
     btn.addEventListener('click', () => deleteBookmark(id));
+
+    const li = document.createElement('li');
+    li.classList.add('bookmark');
+    li.append(a, btn);
 
     list.prepend(li);
 }
 
-async function deleteBookmark(id) {
-    bookmarksStorage = bookmarksStorage.filter((bookmark) => bookmark.id !== id);
-    await chrome.storage.sync.set({
-        bookmarks: bookmarksStorage
-    });
-
-    renderBookmarks();
+function renderBookmarks() {
+    list.innerHTML = '';
+    bookmarksStorage.forEach(renderBookmark);
 }
 
 function generateId() {
-    return Date.now().toString(36) + Math.random().toString(36).substr(2);
+    return Date.now().toString(36) + Math.random().toString(36).slice(2);
 }
 
-addBtn.addEventListener('click', () => addBookmark());
-deleteAllBtn.addEventListener('click', () => deleteAllBookmarks())
+chrome.tabs.query({ active: true, lastFocusedWindow: true }, (tabs) => {
+    currentUrl = tabs[0].url;
+    currentTitle = tabs[0].title;
+    currentSpan.textContent = currentUrl;
+    currentTitleP.textContent = currentTitle;
+});
 
-function renderBookmarks() {
-    list.innerHTML = '';
-    bookmarksStorage.forEach(({id, url, title}) => {
-        renderBookmark(id, url, title);
-    })
-}
+chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'sync') {
+        loadBookmarks();
+    }
+});
+
+addBtn.addEventListener('click', addBookmark);
+deleteAllBtn.addEventListener('click', deleteAllBookmarks);
+exportBtn.addEventListener('click', exportBookmarks);
+settingsBtn?.addEventListener('click', () => chrome.runtime.openOptionsPage());
+
+loadBookmarks();
